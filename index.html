@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your Gallery</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,400&family=Lato:wght@300;400;700&display=swap" rel="stylesheet">
+
+<script>
+  const FIREBASE_CONFIG = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+    projectId: "YOUR_PROJECT_ID",
+    storageBucket: "YOUR_PROJECT_ID.appspot.com",
+    messagingSenderId: "YOUR_SENDER_ID",
+    appId: "YOUR_APP_ID"
+  };
+  const OWNER_PASSWORD = "mygallery123";
+</script>
+
+<style>
+  :root {
+    --bg:#1a1008; --card:#2a1f10; --gold:#f5c842;
+    --text:#f0e6d0; --muted:#9a8878; --accent:#c0703a; --danger:#c0392b;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{background:var(--bg);color:var(--text);font-family:'Lato',sans-serif;min-height:100vh;}
+
+  #setupBanner{background:#c0392b;color:white;padding:10px 16px;font-size:0.82rem;text-align:center;display:none;}
+  #setupBanner a{color:#ffd;text-decoration:underline;}
+
+  header{background:linear-gradient(135deg,#2a1508,#1a0e05);border-bottom:2px solid var(--gold);
+    padding:16px 16px 12px;text-align:center;position:sticky;top:0;z-index:100;box-shadow:0 4px 20px rgba(0,0,0,0.5);}
+  header h1{font-family:'Playfair Display',serif;font-size:1.8rem;color:var(--gold);}
+  header p{font-size:0.75rem;color:var(--muted);margin-top:2px;font-style:italic;}
+  .header-row{display:flex;align-items:center;justify-content:space-between;margin-top:8px;}
+  .owner-btn{background:transparent;border:1px solid #4a3820;color:var(--muted);padding:5px 12px;border-radius:16px;font-size:0.75rem;cursor:pointer;}
+  .owner-btn.active{border-color:var(--gold);color:var(--gold);}
+  .share-url-btn{background:var(--accent);border:none;color:white;padding:5px 12px;border-radius:16px;font-size:0.75rem;cursor:pointer;}
+
+  .person-bar{display:flex;gap:14px;overflow-x:auto;padding:14px;background:#120c04;
+    border-bottom:1px solid #2a1a08;scrollbar-width:none;align-items:flex-start;}
+  .person-bar::-webkit-scrollbar{display:none;}
+
+  .person-chip{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;flex-shrink:0;position:relative;}
+  .person-avatar{width:56px;height:56px;border-radius:50%;border:2.5px solid #4a3820;
+    transition:border-color 0.2s,transform 0.2s;background:#2a1f10;
+    display:flex;align-items:center;justify-content:center;font-size:1.5rem;overflow:hidden;}
+  .person-avatar img{width:100%;height:100%;object-fit:cover;}
+  .person-chip.active .person-avatar,.person-chip:hover .person-avatar{border-color:var(--gold);transform:scale(1.07);}
+  .person-name{font-size:0.7rem;color:var(--muted);max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .person-chip.active .person-name{color:var(--gold);font-weight:700;}
+  .person-edit-dot{position:absolute;top:0;right:0;width:18px;height:18px;background:var(--accent);
+    border-radius:50%;font-size:10px;display:none;align-items:center;justify-content:center;color:white;}
+  .person-chip:hover .person-edit-dot{display:flex;}
+  .add-person-chip{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;flex-shrink:0;}
+  .add-person-avatar{width:56px;height:56px;border-radius:50%;border:2px dashed #4a3820;
+    display:flex;align-items:center;justify-content:center;font-size:1.4rem;color:var(--muted);transition:border-color 0.2s,color 0.2s;}
+  .add-person-chip:hover .add-person-avatar{border-color:var(--gold);color:var(--gold);}
+
+  .stats-bar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:#120c04;border-bottom:1px solid #2a1f10;}
+  .stats-bar span{font-size:0.75rem;color:var(--muted);}
+  .add-btn{background:var(--accent);color:white;border:none;padding:7px 14px;border-radius:20px;font-size:0.8rem;font-weight:700;cursor:pointer;}
+  .add-btn:disabled{background:#4a2a10;color:#7a5840;cursor:not-allowed;}
+
+  .gallery{display:grid;grid-template-columns:repeat(2,1fr);gap:3px;padding:3px;}
+  @media(min-width:480px){.gallery{grid-template-columns:repeat(3,1fr);}}
+
+  .photo-card{position:relative;aspect-ratio:1;overflow:hidden;background:var(--card);cursor:pointer;}
+  .photo-card img{width:100%;height:100%;object-fit:cover;transition:transform 0.3s;}
+  .photo-card:hover img{transform:scale(1.05);}
+  .photo-overlay{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,0.75));
+    padding:20px 8px 8px;opacity:0;transition:opacity 0.2s;}
+  .photo-card:hover .photo-overlay{opacity:1;}
+  .photo-overlay span{font-size:0.7rem;color:white;display:block;}
+  .comment-badge{position:absolute;bottom:7px;right:7px;background:rgba(0,0,0,0.7);
+    color:var(--gold);font-size:0.65rem;padding:2px 7px;border-radius:10px;}
+  .delete-photo-btn{position:absolute;top:6px;right:6px;background:rgba(192,57,43,0.92);border:none;
+    color:white;width:30px;height:30px;border-radius:50%;font-size:14px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;z-index:10;}
+
+  .center-msg{text-align:center;padding:60px 24px;color:var(--muted);}
+  .center-msg .icon{font-size:3rem;margin-bottom:14px;}
+  .center-msg h3{font-family:'Playfair Display',serif;color:var(--gold);margin-bottom:8px;}
+  .center-msg p{font-size:0.85rem;line-height:1.6;}
+
+  .lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.96);z-index:200;flex-direction:column;overflow-y:auto;}
+  .lightbox.open{display:flex;}
+  .lb-img-wrap{display:flex;align-items:center;justify-content:center;padding:50px 16px 12px;min-height:50vh;}
+  .lb-img-wrap img{max-width:100%;max-height:50vh;object-fit:contain;border-radius:4px;}
+  .lightbox-close{position:absolute;top:12px;right:14px;background:rgba(255,255,255,0.1);border:none;
+    color:white;width:36px;height:36px;border-radius:50%;font-size:18px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;z-index:10;}
+  .lb-nav{display:flex;gap:12px;justify-content:center;padding:0 16px 10px;}
+  .lb-nav button{background:rgba(245,200,66,0.12);border:1px solid var(--gold);color:var(--gold);
+    padding:7px 18px;border-radius:20px;font-size:0.82rem;cursor:pointer;}
+  .lb-info{padding:0 16px 10px;text-align:center;}
+  .lb-info h3{font-family:'Playfair Display',serif;color:var(--gold);font-size:0.95rem;}
+  .lb-info p{color:var(--muted);font-size:0.75rem;margin-top:3px;}
+
+  .comments-section{background:#150e05;margin:0 10px 16px;border-radius:12px;border:1px solid #2a1a08;padding:14px;}
+  .comments-title{font-size:0.8rem;color:var(--gold);font-weight:700;margin-bottom:10px;letter-spacing:0.5px;}
+  .comment-item{background:#2a1f10;border-radius:8px;padding:10px 12px;margin-bottom:8px;position:relative;}
+  .comment-author{font-size:0.72rem;color:var(--gold);font-weight:700;}
+  .comment-text{font-size:0.82rem;color:var(--text);margin-top:4px;line-height:1.4;}
+  .comment-time{font-size:0.65rem;color:var(--muted);margin-top:4px;}
+  .comment-del{position:absolute;top:8px;right:8px;background:none;border:none;color:var(--danger);font-size:0.75rem;cursor:pointer;}
+  .comment-form{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .comment-name-input,.comment-text-input{background:#1a1008;border:1.5px solid #4a3820;color:var(--text);
+    padding:9px 11px;border-radius:8px;font-size:0.85rem;font-family:'Lato',sans-serif;outline:none;}
+  .comment-name-input:focus,.comment-text-input:focus{border-color:var(--gold);}
+  .comment-name-input{width:100px;flex-shrink:0;}
+  .comment-text-input{flex:1;min-width:120px;}
+  .comment-send-btn{background:var(--gold);border:none;color:#1a0e05;padding:9px 14px;
+    border-radius:8px;font-weight:700;font-size:0.82rem;cursor:pointer;}
+  .no-comments{font-size:0.78rem;color:var(--muted);font-style:italic;}
+
+  .modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.85);z-index:300;align-items:flex-end;justify-content:center;}
+  .modal.open{display:flex;}
+  .modal-box{background:#2a1f10;border-radius:20px 20px 0 0;border-top:2px solid var(--gold);
+    padding:22px 20px 30px;width:100%;max-width:500px;max-height:90vh;overflow-y:auto;}
+  .modal-box h2{font-family:'Playfair Display',serif;color:var(--gold);margin-bottom:16px;font-size:1.1rem;}
+  .form-group{margin-bottom:13px;}
+  .form-group label{display:block;font-size:0.75rem;color:var(--muted);margin-bottom:5px;text-transform:uppercase;letter-spacing:0.5px;}
+  .form-group input{width:100%;background:#1a1008;border:1.5px solid #4a3820;color:var(--text);
+    padding:10px 12px;border-radius:8px;font-size:0.9rem;font-family:'Lato',sans-serif;outline:none;}
+  .form-group input:focus{border-color:var(--gold);}
+  .upload-area{border:2px dashed #4a3820;border-radius:10px;padding:18px;text-align:center;cursor:pointer;background:#1a1008;}
+  .upload-area:hover{border-color:var(--gold);}
+  .upload-area .icon{font-size:1.6rem;margin-bottom:5px;}
+  .upload-area p{font-size:0.8rem;color:var(--muted);}
+  .upload-area input{display:none;}
+  .preview-img{width:100%;max-height:150px;object-fit:cover;border-radius:8px;margin-top:10px;display:none;}
+  .avatar-preview{width:70px;height:70px;border-radius:50%;object-fit:cover;margin:10px auto 0;display:none;border:2px solid var(--gold);}
+  .modal-btns{display:flex;gap:10px;margin-top:16px;}
+  .btn-cancel{flex:1;padding:11px;background:transparent;border:1.5px solid #4a3820;color:var(--muted);border-radius:10px;font-size:0.88rem;cursor:pointer;}
+  .btn-save{flex:2;padding:11px;background:var(--gold);border:none;color:#1a0e05;border-radius:10px;font-size:0.88rem;font-weight:700;cursor:pointer;}
+  .btn-danger{flex:1;padding:11px;background:var(--danger);border:none;color:white;border-radius:10px;font-size:0.88rem;font-weight:700;cursor:pointer;}
+
+  .loading{text-align:center;padding:30px;color:var(--muted);font-size:0.85rem;}
+
+  #toast{position:fixed;bottom:30px;left:50%;transform:translateX(-50%) translateY(100px);
+    background:var(--gold);color:#1a0e05;padding:10px 20px;border-radius:20px;
+    font-size:0.85rem;font-weight:700;z-index:500;transition:transform 0.3s;pointer-events:none;}
+  #toast.show{transform:translateX(-50%) translateY(0);}
+
+  .owner-indicator{position:fixed;bottom:16px;right:16px;background:var(--gold);color:#1a0e05;
+    padding:6px 14px;border-radius:20px;font-size:0.75rem;font-weight:700;z-index:50;display:none;}
+</style>
+</head>
+<body>
+
+<div id="setupBanner">
+  ⚠️ Firebase not configured — photos won't save permanently.
+  <a href="#" onclick="showSetupHelp()">Setup guide</a>
+</div>
+
+<header>
+  <h1>📸 Your Gallery</h1>
+  <p>Family memories — view &amp; comment from anywhere</p>
+  <div class="header-row">
+    <button class="owner-btn" id="ownerBtn" onclick="toggleOwnerMode()">🔑 Owner Login</button>
+    <button class="share-url-btn" onclick="copyShareUrl()">🔗 Share URL</button>
+  </div>
+</header>
+
+<div class="person-bar" id="personBar">
+  <div class="loading">Loading...</div>
+</div>
+
+<div class="stats-bar">
+  <span id="photoCount">Select a person</span>
+  <button class="add-btn" id="addPhotoBtn" onclick="openAddPhotoModal()" disabled>+ Add Photo</button>
+</div>
+
+<div id="galleryContainer">
+  <div class="center-msg">
+    <div class="icon">👨‍👩‍👧‍👦</div>
+    <h3>Welcome to Your Gallery</h3>
+    <p>Share the URL with family &amp; friends.<br>They can view photos and comment!</p>
+  </div>
+</div>
+
+<div class="lightbox" id="lightbox">
+  <button class="lightbox-close" onclick="closeLightbox()">✕</button>
+  <div class="lb-img-wrap"><img id="lbImg" src="" alt=""></div>
+  <div class="lb-nav">
+    <button onclick="navLightbox(-1)">← Prev</button>
+    <button onclick="navLightbox(1)">Next →</button>
+  </div>
+  <div class="lb-info">
+    <h3 id="lbTitle"></h3>
+    <p id="lbDate"></p>
+  </div>
+  <div class="comments-section">
+    <div class="comments-title">💬 Comments</div>
+    <div id="commentsList"></div>
+    <div class="comment-form">
+      <input class="comment-name-input" id="commentName" placeholder="Your name" maxlength="30">
+      <input class="comment-text-input" id="commentText" placeholder="Write a comment..." maxlength="200">
+      <button class="comment-send-btn" onclick="postComment()">Send</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="personModal">
+  <div class="modal-box">
+    <h2 id="personModalTitle">👤 Add Person</h2>
+    <div class="form-group">
+      <label>Name</label>
+      <input type="text" id="personNameInput" placeholder="e.g. Priya, Maa, Raju...">
+    </div>
+    <div class="form-group">
+      <label>Profile Photo (optional)</label>
+      <div class="upload-area" onclick="document.getElementById('avatarInput').click()">
+        <div class="icon">🤳</div>
+        <p>Tap to upload profile photo</p>
+        <input type="file" id="avatarInput" accept="image/*" onchange="previewAvatar(event)">
+      </div>
+      <img class="avatar-preview" id="avatarPreview" src="" alt="">
+    </div>
+    <div class="modal-btns" id="personModalBtns">
+      <button class="btn-cancel" onclick="closePersonModal()">Cancel</button>
+      <button class="btn-save" onclick="savePerson()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="photoModal">
+  <div class="modal-box">
+    <h2>📷 Add Photo</h2>
+    <div class="form-group">
+      <label>Upload Photo</label>
+      <div class="upload-area" onclick="document.getElementById('photoInput').click()">
+        <div class="icon">📂</div>
+        <p>Tap to choose from gallery</p>
+        <input type="file" id="photoInput" accept="image/*" onchange="previewPhoto(event)">
+      </div>
+      <img class="preview-img" id="photoPreview" src="" alt="">
+    </div>
+    <div class="form-group">
+      <label>Caption (optional)</label>
+      <input type="text" id="captionInput" placeholder="e.g. Birthday 2025...">
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="closePhotoModal()">Cancel</button>
+      <button class="btn-save" id="uploadBtn" onclick="savePhoto()">Upload Photo</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="loginModal">
+  <div class="modal-box">
+    <h2>🔑 Owner Login</h2>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="pwInput" placeholder="Enter owner password">
+    </div>
+    <div class="modal-btns">
+      <button class="btn-cancel" onclick="document.getElementById('loginModal').classList.remove('open')">Cancel</button>
+      <button class="btn-save" onclick="doLogin()">Login</button>
+    </div>
+  </div>
+</div>
+
+<div class="owner-indicator" id="ownerIndicator">🔑 Owner Mode ON</div>
+<div id="toast">✓ Done!</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, getDocs, deleteDoc,
+  doc, query, where, orderBy, updateDoc, increment
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import {
+  getStorage, ref, uploadString, getDownloadURL, deleteObject
+} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-storage.js";
+
+let db, storage, firebaseReady = false;
+try {
+  const app = initializeApp(FIREBASE_CONFIG);
+  db = getFirestore(app);
+  storage = getStorage(app);
+  firebaseReady = true;
+} catch(e) {
+  document.getElementById('setupBanner').style.display = 'block';
+}
+
+let persons=[], photos=[], activePerson=null;
+let currentLbIndex=0, currentLbPhotoId=null;
+let editingPersonId=null, _avatarData=null, _photoData=null;
+let isOwner=false;
+
+// TOAST
+function showToast(msg) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2500);
+}
+window.showToast=showToast;
+
+// ESCAPE HTML
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// SHARE URL
+window.copyShareUrl=function(){
+  const url=window.location.href;
+  navigator.clipboard.writeText(url).then(()=>showToast('🔗 URL Copied! Share with family')).catch(()=>prompt('Copy this URL:',url));
+};
+
+// OWNER LOGIN
+window.toggleOwnerMode=function(){
+  if(isOwner){
+    isOwner=false;
+    document.getElementById('ownerBtn').textContent='🔑 Owner Login';
+    document.getElementById('ownerBtn').classList.remove('active');
+    document.getElementById('ownerIndicator').style.display='none';
+    document.getElementById('addPhotoBtn').disabled=true;
+    renderPersonBar(); if(activePerson) renderGallery();
+  } else {
+    document.getElementById('loginModal').classList.add('open');
+  }
+};
+
+window.doLogin=function(){
+  const pw=document.getElementById('pwInput').value;
+  if(pw===OWNER_PASSWORD){
+    isOwner=true;
+    document.getElementById('loginModal').classList.remove('open');
+    document.getElementById('ownerBtn').textContent='🔓 Owner ON';
+    document.getElementById('ownerBtn').classList.add('active');
+    document.getElementById('ownerIndicator').style.display='block';
+    document.getElementById('pwInput').value='';
+    if(activePerson) document.getElementById('addPhotoBtn').disabled=false;
+    renderPersonBar(); if(activePerson) renderGallery();
+    showToast('✓ Owner mode ON!');
+  } else { alert('Wrong password!'); }
+};
+
+// LOAD PERSONS
+async function loadPersons(){
+  if(!firebaseReady){ fallbackRender(); return; }
+  try {
+    const snap=await getDocs(collection(db,'persons'));
+    persons=snap.docs.map(d=>({id:d.id,...d.data()}));
+    persons.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+    renderPersonBar();
+  } catch(e){ document.getElementById('setupBanner').style.display='block'; fallbackRender(); }
+}
+
+function fallbackRender(){
+  document.getElementById('personBar').innerHTML=`<div style="padding:10px;color:var(--muted);font-size:0.8rem">Firebase not configured yet.</div>`;
+}
+
+// PERSON BAR
+function renderPersonBar(){
+  const bar=document.getElementById('personBar');
+  bar.innerHTML='';
+  if(isOwner){
+    const a=document.createElement('div'); a.className='add-person-chip';
+    a.innerHTML=`<div class="add-person-avatar">+</div><span class="person-name" style="color:var(--muted)">Add</span>`;
+    a.onclick=()=>openAddPersonModal(); bar.appendChild(a);
+  }
+  persons.forEach(p=>{
+    const chip=document.createElement('div');
+    chip.className='person-chip'+(activePerson===p.id?' active':'');
+    const av=p.avatar?`<div class="person-avatar"><img src="${p.avatar}" alt="${esc(p.name)}"></div>`:`<div class="person-avatar">👤</div>`;
+    chip.innerHTML=`${av}<span class="person-name">${esc(p.name)}</span>${isOwner?`<div class="person-edit-dot">✎</div>`:''}`;
+    chip.onclick=()=>selectPerson(p.id);
+    if(isOwner) chip.querySelector('.person-edit-dot').onclick=e=>{e.stopPropagation();openEditPersonModal(p.id);};
+    bar.appendChild(chip);
+  });
+  if(persons.length===0&&!isOwner)
+    bar.innerHTML=`<div style="padding:10px;color:var(--muted);font-size:0.78rem">Owner must add people first.</div>`;
+}
+
+window.selectPerson=function(id){
+  activePerson=id; renderPersonBar();
+  document.getElementById('addPhotoBtn').disabled=!isOwner;
+  loadPhotos(id);
+};
+
+// LOAD PHOTOS
+async function loadPhotos(personId){
+  document.getElementById('galleryContainer').innerHTML=`<div class="loading">Loading photos...</div>`;
+  if(!firebaseReady) return;
+  try {
+    const q=query(collection(db,'photos'),where('personId','==',personId));
+    const snap=await getDocs(q);
+    photos=snap.docs.map(d=>({id:d.id,...d.data()}));
+    photos.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    renderGallery();
+  } catch(e){ console.error(e); }
+}
+
+// GALLERY
+function renderGallery(){
+  const container=document.getElementById('galleryContainer');
+  if(!activePerson){ container.innerHTML=`<div class="center-msg"><div class="icon">👆</div><h3>Select a person above</h3></div>`; return; }
+  const person=persons.find(p=>p.id===activePerson);
+  const myPhotos=photos.filter(p=>p.personId===activePerson);
+  document.getElementById('photoCount').textContent=(person?person.name+' — ':'')+myPhotos.length+' photo'+(myPhotos.length!==1?'s':'');
+  document.getElementById('addPhotoBtn').disabled=!isOwner;
+  if(myPhotos.length===0){
+    container.innerHTML=`<div class="center-msg"><div class="icon">📷</div><h3>No photos yet${person?' for '+esc(person.name):''}</h3><p>${isOwner?'Tap <strong>+ Add Photo</strong> to upload.':'No photos yet.'}</p></div>`;
+    return;
+  }
+  const grid=document.createElement('div'); grid.className='gallery';
+  myPhotos.forEach((p,i)=>{
+    const card=document.createElement('div'); card.className='photo-card';
+    const cc=p.commentCount||0;
+    card.innerHTML=`
+      <img src="${p.url}" alt="${esc(p.caption||'')}" loading="lazy">
+      <div class="photo-overlay"><span>${esc(p.caption||'')}</span><span style="color:#aaa;margin-top:2px">${p.date||''}</span></div>
+      <div class="comment-badge">💬 ${cc}</div>
+      ${isOwner?`<button class="delete-photo-btn" title="Delete">🗑</button>`:''}
+    `;
+    card.addEventListener('click',()=>openLightbox(i));
+    if(isOwner){ const d=card.querySelector('.delete-photo-btn'); d.onclick=e=>{e.stopPropagation();deletePhoto(p.id,p.storageRef);}; }
+    grid.appendChild(card);
+  });
+  container.innerHTML=''; container.appendChild(grid);
+}
+
+// PERSON MODAL
+window.openAddPersonModal=function(){
+  editingPersonId=null; _avatarData=null;
+  document.getElementById('personModalTitle').textContent='👤 Add Person';
+  document.getElementById('personNameInput').value='';
+  document.getElementById('avatarPreview').style.display='none';
+  document.getElementById('personModalBtns').innerHTML=`<button class="btn-cancel" onclick="closePersonModal()">Cancel</button><button class="btn-save" onclick="savePerson()">Save</button>`;
+  document.getElementById('personModal').classList.add('open');
+};
+
+window.openEditPersonModal=function(id){
+  editingPersonId=id; const p=persons.find(x=>x.id===id); if(!p) return;
+  _avatarData=p.avatar||null;
+  document.getElementById('personModalTitle').textContent='✎ Edit — '+p.name;
+  document.getElementById('personNameInput').value=p.name;
+  if(p.avatar){document.getElementById('avatarPreview').src=p.avatar;document.getElementById('avatarPreview').style.display='block';}
+  else document.getElementById('avatarPreview').style.display='none';
+  document.getElementById('personModalBtns').innerHTML=`<button class="btn-danger" onclick="deletePerson('${id}')">Delete</button><button class="btn-cancel" onclick="closePersonModal()">Cancel</button><button class="btn-save" onclick="savePerson()">Update</button>`;
+  document.getElementById('personModal').classList.add('open');
+};
+
+window.closePersonModal=function(){ document.getElementById('personModal').classList.remove('open'); };
+
+window.previewAvatar=function(e){
+  const file=e.target.files[0]; if(!file) return;
+  const r=new FileReader(); r.onload=ev=>{_avatarData=ev.target.result;document.getElementById('avatarPreview').src=_avatarData;document.getElementById('avatarPreview').style.display='block';};
+  r.readAsDataURL(file);
+};
+
+window.savePerson=async function(){
+  const name=document.getElementById('personNameInput').value.trim();
+  if(!name){alert('Enter a name!');return;}
+  if(!firebaseReady){alert('Firebase not configured!');return;}
+  if(editingPersonId){
+    const upd={name}; if(_avatarData) upd.avatar=_avatarData;
+    await updateDoc(doc(db,'persons',editingPersonId),upd);
+  } else {
+    await addDoc(collection(db,'persons'),{name,avatar:_avatarData||null,createdAt:Date.now()});
+  }
+  closePersonModal(); await loadPersons();
+};
+
+window.deletePerson=async function(id){
+  if(!confirm('Delete this person and all their photos?')) return;
+  await deleteDoc(doc(db,'persons',id));
+  if(activePerson===id){activePerson=null;document.getElementById('addPhotoBtn').disabled=true;document.getElementById('photoCount').textContent='Select a person';}
+  closePersonModal(); await loadPersons(); renderGallery();
+};
+
+// PHOTO MODAL
+window.openAddPhotoModal=function(){
+  if(!isOwner||!activePerson) return;
+  _photoData=null;
+  document.getElementById('photoPreview').style.display='none';
+  document.getElementById('captionInput').value='';
+  document.getElementById('photoInput').value='';
+  document.getElementById('photoModal').classList.add('open');
+};
+window.closePhotoModal=function(){ document.getElementById('photoModal').classList.remove('open'); };
+
+window.previewPhoto=function(e){
+  const file=e.target.files[0]; if(!file) return;
+  const r=new FileReader(); r.onload=ev=>{_photoData=ev.target.result;document.getElementById('photoPreview').src=_photoData;document.getElementById('photoPreview').style.display='block';};
+  r.readAsDataURL(file);
+};
+
+window.savePhoto=async function(){
+  if(!_photoData){alert('Choose a photo!');return;}
+  if(!firebaseReady){alert('Firebase not configured!');return;}
+  const btn=document.getElementById('uploadBtn'); btn.textContent='Uploading...'; btn.disabled=true;
+  try {
+    const caption=document.getElementById('captionInput').value.trim();
+    const date=new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
+    const sRef=ref(storage,`photos/${activePerson}/${Date.now()}.jpg`);
+    await uploadString(sRef,_photoData,'data_url');
+    const url=await getDownloadURL(sRef);
+    await addDoc(collection(db,'photos'),{personId:activePerson,url,caption,date,storageRef:sRef.fullPath,createdAt:Date.now(),commentCount:0});
+    closePhotoModal(); await loadPhotos(activePerson); showToast('✓ Photo uploaded!');
+  } catch(e){ alert('Upload failed: '+e.message); }
+  finally{ btn.textContent='Upload Photo'; btn.disabled=false; }
+};
+
+window.deletePhoto=async function(photoId,storageRefPath){
+  if(!confirm('Delete this photo permanently?')) return;
+  try {
+    await deleteDoc(doc(db,'photos',photoId));
+    if(storageRefPath){ try{ await deleteObject(ref(storage,storageRefPath)); }catch(e){} }
+    const cSnap=await getDocs(query(collection(db,'comments'),where('photoId','==',photoId)));
+    for(const cd of cSnap.docs) await deleteDoc(cd.ref);
+    if(document.getElementById('lightbox').classList.contains('open')) closeLightbox();
+    await loadPhotos(activePerson); showToast('🗑 Photo deleted');
+  } catch(e){ alert('Delete failed: '+e.message); }
+};
+
+// LIGHTBOX
+window.openLightbox=function(index){
+  const myPhotos=photos.filter(p=>p.personId===activePerson);
+  if(!myPhotos[index]) return;
+  currentLbIndex=index; currentLbPhotoId=myPhotos[index].id;
+  showLbPhoto(myPhotos[index]);
+  document.getElementById('lightbox').classList.add('open');
+  loadComments(currentLbPhotoId);
+};
+
+function showLbPhoto(p){
+  document.getElementById('lbImg').src=p.url;
+  document.getElementById('lbTitle').textContent=p.caption||'';
+  document.getElementById('lbDate').textContent=p.date?'📅 '+p.date:'';
+}
+
+window.closeLightbox=function(){ document.getElementById('lightbox').classList.remove('open'); };
+
+window.navLightbox=function(dir){
+  const myPhotos=photos.filter(p=>p.personId===activePerson);
+  currentLbIndex=(currentLbIndex+dir+myPhotos.length)%myPhotos.length;
+  currentLbPhotoId=myPhotos[currentLbIndex].id;
+  showLbPhoto(myPhotos[currentLbIndex]); loadComments(currentLbPhotoId);
+};
+
+document.getElementById('lightbox').addEventListener('click',function(e){ if(e.target===this) closeLightbox(); });
+
+// COMMENTS
+async function loadComments(photoId){
+  const list=document.getElementById('commentsList');
+  list.innerHTML='<div class="no-comments">Loading...</div>';
+  if(!firebaseReady){list.innerHTML='<div class="no-comments">Firebase not configured.</div>';return;}
+  try {
+    const q=query(collection(db,'comments'),where('photoId','==',photoId),orderBy('createdAt','asc'));
+    const snap=await getDocs(q);
+    const comments=snap.docs.map(d=>({id:d.id,...d.data()}));
+    if(comments.length===0){list.innerHTML='<div class="no-comments">No comments yet. Be the first! 😊</div>';return;}
+    list.innerHTML=comments.map(c=>`
+      <div class="comment-item">
+        <span class="comment-author">👤 ${esc(c.author)}</span>
+        ${isOwner?`<button class="comment-del" onclick="deleteComment('${c.id}','${photoId}')">✕ Del</button>`:''}
+        <div class="comment-text">${esc(c.text)}</div>
+        <div class="comment-time">${c.timeStr||''}</div>
+      </div>`).join('');
+  } catch(e){ list.innerHTML='<div class="no-comments">Could not load comments.</div>'; }
+}
+
+window.postComment=async function(){
+  const name=document.getElementById('commentName').value.trim();
+  const text=document.getElementById('commentText').value.trim();
+  if(!name||!text){alert('Enter your name and comment!');return;}
+  if(!firebaseReady){alert('Firebase not configured!');return;}
+  if(!currentLbPhotoId) return;
+  const timeStr=new Date().toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+  try {
+    await addDoc(collection(db,'comments'),{photoId:currentLbPhotoId,author:name,text,createdAt:Date.now(),timeStr});
+    await updateDoc(doc(db,'photos',currentLbPhotoId),{commentCount:increment(1)});
+    document.getElementById('commentText').value='';
+    await loadComments(currentLbPhotoId); await loadPhotos(activePerson);
+    showToast('✓ Comment posted!');
+  } catch(e){ alert('Failed: '+e.message); }
+};
+
+window.deleteComment=async function(commentId,photoId){
+  if(!confirm('Delete comment?')) return;
+  await deleteDoc(doc(db,'comments',commentId));
+  await updateDoc(doc(db,'photos',photoId),{commentCount:increment(-1)});
+  await loadComments(photoId);
+};
+
+window.showSetupHelp=function(){
+  alert('FIREBASE SETUP (5 minutes, free):\n\n1. Go to console.firebase.google.com\n2. Create new project → free plan\n3. Add Web App → copy config values\n4. Paste into FIREBASE_CONFIG in this HTML file\n5. In Firebase console:\n   → Build → Firestore Database → Create\n   → Build → Storage → Get started\n   → Rules: allow read, write: if true;\n6. Upload updated HTML to GitHub Pages\n\nDone! Now photos save permanently and anyone with your URL can view & comment.');
+};
+
+loadPersons();
+</script>
+</body>
+</html>
